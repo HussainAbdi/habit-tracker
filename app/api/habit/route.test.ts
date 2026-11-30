@@ -1,6 +1,11 @@
 /**
  * @jest-environment node
  */
+import { HABIT_NAMES, emptyHabitDates } from "@/lib/constants";
+import { columnLetter } from "@/lib/habitColumns";
+
+// Written against HABIT_NAMES so adding, removing or reordering habits doesn't require test changes.
+// route.habitList.test.ts runs the same API against a made-up habit list.
 const mockGet = jest.fn();
 const mockUpdate = jest.fn();
 
@@ -25,14 +30,18 @@ let POST: typeof import("./route").POST;
 const post = (body: object) =>
   POST(new Request("http://localhost/api/habit", { method: "POST", body: JSON.stringify(body) }));
 
-// The live sheet's header row
+// Same shape as the live sheet: groups of Min, Done, streak/warning extras, Notes, then a free-text column
 const HEADERS = [
-  "Date", "Day", "Software Min", "Music Min", "Gym Min", "Sleep Min",
-  "Software Done", "Music Done", "Gym Done", "Sleep Done",
-  "S Streak", "M Streak", "G Streak", "Sl Streak",
-  "Two-0 S", "Two-0 M", "Two-0 G", "Two-0 Sl",
-  "Software Notes", "Music Notes", "Gym Notes", "Sleep Notes", "",
+  "Date", "Day",
+  ...HABIT_NAMES.map(h => `${h} Min`),
+  ...HABIT_NAMES.map(h => `${h} Done`),
+  ...HABIT_NAMES.map(h => `${h} Streak`),
+  ...HABIT_NAMES.map(h => `${h} Notes`),
+  "",
 ];
+const FIRST = HABIT_NAMES[0];
+const LAST = HABIT_NAMES[HABIT_NAMES.length - 1];
+const letterOf = (headers: string[], header: string) => columnLetter(headers.indexOf(header));
 
 const rowFor = (headers: string[], date: string, cells: Record<string, string> = {}) =>
   headers.map((h, i) => (i === headers.indexOf("Date") ? date : cells[h] ?? ""));
@@ -47,11 +56,13 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGet.mockResolvedValue(sheet(HEADERS, rowFor(HEADERS, "2028-07-08")));
   mockUpdate.mockResolvedValue({});
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+  jest.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("POST /api/habit for a date with no sheet row", () => {
   it("returns 400 with an actionable message and writes nothing", async () => {
-    const res = await post({ habitName: "Software", date: "2028-07-09", completed: true, value: "y" });
+    const res = await post({ habitName: FIRST, date: "2028-07-09", completed: true, value: "y" });
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
@@ -59,19 +70,12 @@ describe("POST /api/habit for a date with no sheet row", () => {
     });
     expect(mockUpdate).not.toHaveBeenCalled();
   });
-
-  it("still writes when the row exists", async () => {
-    const res = await post({ habitName: "Software", date: "2028-07-08", completed: true, value: "y" });
-
-    expect(res.status).toBe(200);
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!C2" }));
-  });
 });
 
 describe("read range has no row cap", () => {
   it.each([
     ["GET", () => GET()],
-    ["POST", () => post({ habitName: "Software", date: "2028-07-08", completed: true })],
+    ["POST", () => post({ habitName: FIRST, date: "2028-07-08", completed: true })],
   ])("%s reads the header row and an open-ended range", async (_name, call) => {
     await call();
     expect(mockGet).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!A1:ZZ" }));
@@ -82,22 +86,15 @@ describe("read range has no row cap", () => {
     rows[1100] = rowFor(HEADERS, "2028-12-01");
     mockGet.mockResolvedValue(sheet(HEADERS, ...rows));
 
-    const res = await post({ habitName: "Gym", date: "2028-12-01", completed: true, value: "y" });
+    const res = await post({ habitName: LAST, date: "2028-12-01", completed: true, value: "y" });
 
     expect(res.status).toBe(200);
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!E1102" }));
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: `Daily Log (current)!${letterOf(HEADERS, `${LAST} Min`)}1102` }));
   });
 });
 
 describe("columns are found by header", () => {
-  const LIVE_LAYOUT = [
-    { habit: "Software", min: "C", notes: "S" },
-    { habit: "Music", min: "D", notes: "T" },
-    { habit: "Gym", min: "E", notes: "U" },
-    { habit: "Sleep", min: "F", notes: "V" },
-  ] as const;
-
-  it.each(LIVE_LAYOUT)("GET reads $habit from its Min, Done and Notes columns", async ({ habit }) => {
+  it.each(HABIT_NAMES)("GET reads %s from its Min, Done and Notes columns only", async (habit) => {
     mockGet.mockResolvedValue(sheet(HEADERS,
       rowFor(HEADERS, "2026-11-28", { [`${habit} Min`]: "y - 30 mins", [`${habit} Done`]: "1", [`${habit} Notes`]: `${habit} note` }),
       rowFor(HEADERS, "2026-11-29", { [`${habit} Min`]: "y", [`${habit} Done`]: "0" }),
@@ -105,55 +102,100 @@ describe("columns are found by header", () => {
 
     const body = await (await GET()).json();
 
-    expect(body.allHabitCompletedDates[habit]).toEqual([{ date: "2026-11-28", value: "y - 30 mins", notes: `${habit} note` }]);
-    const others = LIVE_LAYOUT.filter(l => l.habit !== habit).map(l => body.allHabitCompletedDates[l.habit]);
-    expect(others).toEqual([[], [], []]);
+    expect(body.allHabitCompletedDates).toEqual({
+      ...emptyHabitDates(),
+      [habit]: [{ date: "2026-11-28", value: "y - 30 mins", notes: `${habit} note` }],
+    });
+    expect(body.hiddenHabits).toEqual({});
   });
 
-  it.each(LIVE_LAYOUT)("POST writes $habit to columns $min and $notes", async ({ habit, min, notes }) => {
+  it.each(HABIT_NAMES)("POST writes %s to its Min and Notes columns", async (habit) => {
     const res = await post({ habitName: habit, date: "2028-07-08", completed: true, value: "y", notes: "n" });
 
     expect(res.status).toBe(200);
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: `Daily Log (current)!${min}2`, requestBody: { values: [["y"]] } }));
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: `Daily Log (current)!${notes}2`, requestBody: { values: [["n"]] } }));
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      range: `Daily Log (current)!${letterOf(HEADERS, `${habit} Min`)}2`, requestBody: { values: [["y"]] },
+    }));
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      range: `Daily Log (current)!${letterOf(HEADERS, `${habit} Notes`)}2`, requestBody: { values: [["n"]] },
+    }));
   });
 
-  it("keeps working when columns are reordered, added, or moved past column Z", async () => {
+  it("keeps working when columns are reordered, unknown columns are added, or columns sit past Z", async () => {
     const shuffled = [
-      "Gym Notes", "Date", "Extra", "Sleep Done", "Sleep Min", "Software Min", "Software Done", "Music Done",
-      "Music Min", "Gym Done", "Gym Min", "Software Notes", "Music Notes",
-      ...Array(13).fill("filler"), "Sleep Notes",
+      "Some Other Habit Min", "Date", "Extra",
+      ...[...HABIT_NAMES].reverse().flatMap(h => [`${h} Done`, `${h} Min`]),
+      ...HABIT_NAMES.slice(1).map(h => `${h} Notes`),
     ];
+    while (shuffled.length < 27) shuffled.push("filler");
+    shuffled.push(`${FIRST} Notes`); // column AB
     mockGet.mockResolvedValue(sheet(shuffled,
-      rowFor(shuffled, "2026-11-28", { "Sleep Min": "y", "Sleep Done": "1", "Sleep Notes": "11pm" }),
+      rowFor(shuffled, "2026-11-28", { [`${FIRST} Min`]: "y", [`${FIRST} Done`]: "1", [`${FIRST} Notes`]: "late" }),
     ));
 
     const body = await (await GET()).json();
-    expect(body.allHabitCompletedDates.Sleep).toEqual([{ date: "2026-11-28", value: "y", notes: "11pm" }]);
+    expect(body.allHabitCompletedDates[FIRST]).toEqual([{ date: "2026-11-28", value: "y", notes: "late" }]);
 
-    await post({ habitName: "Sleep", date: "2026-11-28", completed: true, value: "y", notes: "10pm" });
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!E2" }));
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!AA2" }));
-  });
-
-  it("fails loudly, naming every missing header, and writes nothing", async () => {
-    const withoutSleep = HEADERS.filter(h => !["Sleep Done", "Sleep Notes"].includes(h));
-    mockGet.mockResolvedValue(sheet(withoutSleep, rowFor(withoutSleep, "2028-07-08")));
-    const expected = { error: 'Sheet is missing column header(s): "Sleep Done", "Sleep Notes"' };
-
-    const getRes = await GET();
-    expect(getRes.status).toBe(500);
-    expect(await getRes.json()).toEqual(expected);
-
-    const postRes = await post({ habitName: "Gym", date: "2028-07-08", completed: true });
-    expect(postRes.status).toBe(500);
-    expect(await postRes.json()).toEqual(expected);
-    expect(mockUpdate).not.toHaveBeenCalled();
+    await post({ habitName: FIRST, date: "2026-11-28", completed: true, value: "y", notes: "early" });
+    const notesLetter = letterOf(shuffled, `${FIRST} Notes`);
+    expect(notesLetter.length).toBe(2);
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: `Daily Log (current)!${letterOf(shuffled, `${FIRST} Min`)}2` }));
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: `Daily Log (current)!${notesLetter}2` }));
   });
 
   it("GET returns an empty list for every habit when the sheet has only headers", async () => {
     mockGet.mockResolvedValue(sheet(HEADERS));
     const body = await (await GET()).json();
-    expect(body.allHabitCompletedDates).toEqual({ Software: [], Music: [], Gym: [], Sleep: [] });
+    expect(body).toEqual({ allHabitCompletedDates: emptyHabitDates(), hiddenHabits: {} });
+  });
+});
+
+describe("habits with missing columns are hidden, not fatal", () => {
+  const withoutFirstDoneAndNotes = HEADERS.filter(h => ![`${FIRST} Done`, `${FIRST} Notes`].includes(h));
+
+  beforeEach(() => {
+    mockGet.mockResolvedValue(sheet(withoutFirstDoneAndNotes,
+      rowFor(withoutFirstDoneAndNotes, "2028-07-08", { [`${LAST} Done`]: "1", [`${LAST} Min`]: "y" }),
+    ));
+  });
+
+  it("GET still returns the other habits and lists the hidden one with its missing headers", async () => {
+    const res = await GET();
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.hiddenHabits).toEqual({ [FIRST]: [`${FIRST} Done`, `${FIRST} Notes`] });
+    expect(body.allHabitCompletedDates[FIRST]).toEqual([]);
+    expect(body.allHabitCompletedDates[LAST]).toEqual([{ date: "2028-07-08", value: "y", notes: "" }]);
+    expect(console.warn).toHaveBeenCalledWith(`${FIRST} has no data source: sheet is missing column header(s) "${FIRST} Done", "${FIRST} Notes"`);
+  });
+
+  it("POST for the hidden habit returns 400 naming the missing headers and writes nothing", async () => {
+    const res = await post({ habitName: FIRST, date: "2028-07-08", completed: true });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: `${FIRST} has no data source: sheet is missing column header(s) "${FIRST} Done", "${FIRST} Notes"` });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("POST for another habit still writes", async () => {
+    const res = await post({ habitName: LAST, date: "2028-07-08", completed: true });
+    expect(res.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it("POST for a habit the server doesn't know returns 400", async () => {
+    const res = await post({ habitName: "Not A Habit", date: "2028-07-08", completed: true });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Unknown habit "Not A Habit". Reload the app to get the current habit list.' });
+  });
+
+  it("a missing Date column is still fatal, with a clear message", async () => {
+    const noDate = HEADERS.filter(h => h !== "Date");
+    mockGet.mockResolvedValue(sheet(noDate));
+
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Sheet is missing column header: "Date"' });
   });
 });

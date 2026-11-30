@@ -3,9 +3,12 @@ import { HABIT_NAMES, HabitName } from "./constants";
 export class SheetLayoutError extends Error {}
 
 type Column = { index: number; letter: string };
+type HabitColumns = { value: Column; done: Column; notes: Column };
 export type SheetColumns = {
   date: Column;
-  habits: Record<HabitName, { value: Column; done: Column; notes: Column }>;
+  habits: Partial<Record<HabitName, HabitColumns>>;
+  // Habits whose columns aren't all in the sheet, with the headers that are missing
+  hidden: Partial<Record<HabitName, string[]>>;
 };
 
 // Columns are found by header so they can be moved or added in the sheet without breaking the app.
@@ -25,21 +28,27 @@ export const columnLetter = (index: number): string => {
 
 export const findColumns = (headerRow: string[]): SheetColumns => {
   const headers = headerRow.map(h => (h ?? "").trim());
-  const missing: string[] = [];
-  const column = (name: string): Column => {
+  const find = (name: string): Column | undefined => {
     const index = headers.indexOf(name);
-    if (index === -1) missing.push(name);
-    return { index, letter: columnLetter(index) };
+    return index === -1 ? undefined : { index, letter: columnLetter(index) };
   };
 
-  const date = column("Date");
-  const habits = Object.fromEntries(HABIT_NAMES.map(habit => {
-    const h = habitHeaders(habit);
-    return [habit, { value: column(h.value), done: column(h.done), notes: column(h.notes) }];
-  })) as SheetColumns["habits"];
+  const date = find("Date");
+  if (!date) throw new SheetLayoutError('Sheet is missing column header: "Date"');
 
-  if (missing.length) {
-    throw new SheetLayoutError(`Sheet is missing column header(s): ${missing.map(m => `"${m}"`).join(", ")}`);
+  const columns: SheetColumns = { date, habits: {}, hidden: {} };
+  for (const habit of HABIT_NAMES) {
+    const names = habitHeaders(habit);
+    const value = find(names.value), done = find(names.done), notes = find(names.notes);
+    if (value && done && notes) {
+      columns.habits[habit] = { value, done, notes };
+    } else {
+      columns.hidden[habit] = Object.values(names).filter(name => !find(name));
+    }
   }
-  return { date, habits };
+  return columns;
 };
+
+export const describeHidden = (hidden: SheetColumns["hidden"]) =>
+  Object.entries(hidden).map(([habit, missing]) =>
+    `${habit} has no data source: sheet is missing column header(s) ${missing!.map(m => `"${m}"`).join(", ")}`);

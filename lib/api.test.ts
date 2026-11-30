@@ -33,3 +33,30 @@ describe("syncHabit", () => {
     expect(await syncHabit("Software", "2028-07-09", true)).toBe("Save failed: couldn't reach the server");
   });
 });
+
+describe("fetchHabits", () => {
+  it("fills in empty lists for habits the server didn't return and defaults hiddenHabits", async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ allHabitCompletedDates: { Gym: [{ date: "2026-12-01", value: "y", notes: "" }] } }) });
+    const { fetchHabits } = await import("./api");
+    const { emptyHabitDates } = await import("./constants");
+
+    expect(await fetchHabits()).toEqual({
+      allHabitCompletedDates: { ...emptyHabitDates(), Gym: [{ date: "2026-12-01", value: "y", notes: "" }] },
+      hiddenHabits: {},
+    });
+  });
+
+  it("passes hiddenHabits through", async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ allHabitCompletedDates: {}, hiddenHabits: { Gym: ["Gym Done"] } }) });
+    const { fetchHabits } = await import("./api");
+    expect((await fetchHabits()).hiddenHabits).toEqual({ Gym: ["Gym Done"] });
+  });
+
+  it("returns empty data when the request fails", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+    const { fetchHabits } = await import("./api");
+    const { emptyHabitDates } = await import("./constants");
+    expect(await fetchHabits()).toEqual({ allHabitCompletedDates: emptyHabitDates(), hiddenHabits: {} });
+  });
+});

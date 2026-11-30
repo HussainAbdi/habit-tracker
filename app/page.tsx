@@ -5,7 +5,7 @@ import { Calendar, EditHabitSheet, HapticTrigger } from "./components";
 import { fetchHabits, syncHabit } from "@/lib/api";
 import { triggerHaptic } from "@/lib/utils";
 import { DATES_STORAGE_KEY, HABIT_NAMES, HabitName, emptyHabitDates } from "@/lib/constants";
-import type { AllHabitCompletedDates } from "@/lib/types";
+import type { AllHabitCompletedDates, HiddenHabits } from "@/lib/types";
 
 // =============================================================================
 // Main Page Component
@@ -17,6 +17,7 @@ export default function Home() {
   // ---------------------------------------------------------------------------
   const [selectedHabit, setSelectedHabit] = useState<HabitName>(HABIT_NAMES[0]);
   const [allHabitCompletedDates, setAllHabitCompletedDates] = useState<AllHabitCompletedDates>(emptyHabitDates);
+  const [hiddenHabits, setHiddenHabits] = useState<HiddenHabits>({});
   const [editSheet, setEditSheet] = useState({
     isOpen: false,
     date: "",
@@ -24,10 +25,14 @@ export default function Home() {
     notes: ""
   });
 
+  // A habit whose sheet columns are missing stays in the arrow cycle but is greyed out with a warning
+  const missingHeaders = hiddenHabits[selectedHabit];
+  const activeHabit: HabitName | undefined = missingHeaders ? undefined : selectedHabit;
+
   // Memoize completed dates as a Set for O(1) lookup in Calendar
   const completedDatesSet = useMemo(
-    () => new Set(allHabitCompletedDates[selectedHabit].map(entry => entry.date)),
-    [allHabitCompletedDates, selectedHabit]
+    () => new Set(activeHabit ? allHabitCompletedDates[activeHabit].map(entry => entry.date) : []),
+    [allHabitCompletedDates, activeHabit]
   );
 
   // ---------------------------------------------------------------------------
@@ -36,8 +41,13 @@ export default function Home() {
 
   useEffect(() => {
     const loadHabits = async () => {
-      const habits = await fetchHabits();
+      const { allHabitCompletedDates: habits, hiddenHabits: hidden } = await fetchHabits();
+      Object.entries(hidden).forEach(([habit, missing]) =>
+        console.warn(`${habit} has no data source: sheet is missing column header(s) ${missing!.join(", ")}`));
       setAllHabitCompletedDates(habits);
+      setHiddenHabits(hidden);
+      // Open on the first habit that works
+      setSelectedHabit(prev => (hidden[prev] ? HABIT_NAMES.find(h => !hidden[h]) ?? prev : prev));
     };
 
     loadHabits();
@@ -64,7 +74,8 @@ export default function Home() {
   }, []);
 
   const handleDateClick = useCallback((habitDate: string) => {
-    const entry = allHabitCompletedDates[selectedHabit].find(e => e.date === habitDate);
+    if (!activeHabit) return;
+    const entry = allHabitCompletedDates[activeHabit].find(e => e.date === habitDate);
 
     if (entry) {
       // Already completed - open edit sheet
@@ -77,49 +88,46 @@ export default function Home() {
     } else {
       // Not completed - instantly mark as complete
       triggerHaptic();
-      setAllHabitCompletedDates(prev => ({ ...prev, [selectedHabit]: [...prev[selectedHabit], { date: habitDate, value: "y", notes: "" }] }));
-      syncOrRevert(allHabitCompletedDates, selectedHabit, habitDate, true, "y");
+      setAllHabitCompletedDates(prev => ({ ...prev, [activeHabit]: [...prev[activeHabit], { date: habitDate, value: "y", notes: "" }] }));
+      syncOrRevert(allHabitCompletedDates, activeHabit, habitDate, true, "y");
     }
-  }, [allHabitCompletedDates, selectedHabit, syncOrRevert]);
+  }, [allHabitCompletedDates, activeHabit, syncOrRevert]);
 
   const handleSave = useCallback((value: string, notes: string) => {
     const { date } = editSheet;
+    if (!activeHabit) return;
 
     setAllHabitCompletedDates(prev =>
-      ({ ...prev, [selectedHabit]: prev[selectedHabit].map(entry =>
+      ({ ...prev, [activeHabit]: prev[activeHabit].map(entry =>
         entry.date === date ? { ...entry, value, notes } : entry
       )})
     );
 
-    syncOrRevert(allHabitCompletedDates, selectedHabit, date, true, value, notes);
+    syncOrRevert(allHabitCompletedDates, activeHabit, date, true, value, notes);
     setEditSheet(prev => ({ ...prev, isOpen: false }));
-  }, [editSheet, allHabitCompletedDates, selectedHabit, syncOrRevert]);
+  }, [editSheet, allHabitCompletedDates, activeHabit, syncOrRevert]);
 
   const handleRemove = useCallback(() => {
     const { date } = editSheet;
+    if (!activeHabit) return;
 
-    setAllHabitCompletedDates(prev => ({ ...prev, [selectedHabit]: prev[selectedHabit].filter(entry => entry.date !== date) }));
-    syncOrRevert(allHabitCompletedDates, selectedHabit, date, false);
+    setAllHabitCompletedDates(prev => ({ ...prev, [activeHabit]: prev[activeHabit].filter(entry => entry.date !== date) }));
+    syncOrRevert(allHabitCompletedDates, activeHabit, date, false);
     setEditSheet(prev => ({ ...prev, isOpen: false }));
-  }, [editSheet, allHabitCompletedDates, selectedHabit, syncOrRevert]);
+  }, [editSheet, allHabitCompletedDates, activeHabit, syncOrRevert]);
 
   const handleCloseSheet = useCallback(() => {
     setEditSheet(prev => ({ ...prev, isOpen: false }));
   }, []);
 
-  const goToPrevHabit = useCallback(() => {
+  const stepHabit = useCallback((step: number) => {
     setSelectedHabit(prev => {
       const i = HABIT_NAMES.indexOf(prev);
-      return HABIT_NAMES[(i - 1 + HABIT_NAMES.length) % HABIT_NAMES.length];
+      return HABIT_NAMES[(i + step + HABIT_NAMES.length) % HABIT_NAMES.length];
     });
   }, []);
-
-  const goToNextHabit = useCallback(() => {
-    setSelectedHabit(prev => {
-      const i = HABIT_NAMES.indexOf(prev);
-      return HABIT_NAMES[(i + 1) % HABIT_NAMES.length];
-    });
-  }, []);
+  const goToPrevHabit = useCallback(() => stepHabit(-1), [stepHabit]);
+  const goToNextHabit = useCallback(() => stepHabit(1), [stepHabit]);
 
   // ---------------------------------------------------------------------------
   // Render
@@ -129,7 +137,14 @@ export default function Home() {
     <div className="min-h-screen bg-slate-950 text-slate-100 overflow-hidden">
       <HapticTrigger />
 
-      <header className="flex justify-center text-5xl mt-4"> {selectedHabit} Habit</header>
+      <header className={`flex justify-center text-5xl mt-4 ${missingHeaders ? "text-slate-500" : ""}`}>
+        {selectedHabit} Habit
+      </header>
+      {missingHeaders && (
+        <p role="alert" className="mx-auto mt-4 max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-center text-amber-300">
+          ⚠️ {selectedHabit} has no data source: the sheet is missing {missingHeaders.map(h => `"${h}"`).join(", ")}. Add {missingHeaders.length > 1 ? "these headers" : "this header"} to row 1 of the sheet to connect it.
+        </p>
+      )}
 
       <main className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
         <Calendar
@@ -137,6 +152,7 @@ export default function Home() {
           onDateClick={handleDateClick}
           onPrevHabit={goToPrevHabit}
           onNextHabit={goToNextHabit}
+          disabled={!!missingHeaders}
         />
       </main>
 

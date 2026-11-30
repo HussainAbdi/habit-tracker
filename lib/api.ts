@@ -1,4 +1,4 @@
-import type { AllHabitCompletedDates } from "./types";
+import type { HabitsResponse } from "./types";
 import { HabitName, emptyHabitDates } from "./constants";
 
 // =============================================================================
@@ -10,17 +10,20 @@ const API_BASE = "/api/habit";
 /**
  * Fetch all completed habits from the server
  */
-export const fetchHabits = async (): Promise<AllHabitCompletedDates> => {
+export const fetchHabits = async (): Promise<HabitsResponse> => {
   try {
     const res = await fetch(API_BASE);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
-    const data = await res.json() as { allHabitCompletedDates: AllHabitCompletedDates };
-    return data.allHabitCompletedDates;
+    const data = await res.json() as HabitsResponse;
+    return {
+      allHabitCompletedDates: { ...emptyHabitDates(), ...data.allHabitCompletedDates },
+      hiddenHabits: data.hiddenHabits ?? {},
+    };
   } catch (err) {
     console.error("Failed to fetch habits", err);
-    return emptyHabitDates();
+    return { allHabitCompletedDates: emptyHabitDates(), hiddenHabits: {} };
   }
 };
 

@@ -15,3 +15,18 @@ it("shows green checkmarks for streak days 1-2 and gold from day 3", () => {
   expect(checkmarkOn(container, "2025-11-05")).toBeNull();
   expect(checkmarkOn(container, "2025-11-06")).toHaveClass("bg-green-600");
 });
+
+it("greys out and locks the date grid when disabled, but keeps the habit arrows working", () => {
+  const onDateClick = jest.fn();
+  const onNextHabit = jest.fn();
+  const { container } = render(
+    <Calendar completedDates={new Set()} onDateClick={onDateClick} onNextHabit={onNextHabit} disabled />
+  );
+
+  const grid = container.querySelector('[data-testid="calendar-grid"]');
+  expect(grid).toHaveAttribute("aria-disabled", "true");
+  expect(grid).toHaveClass("pointer-events-none", "opacity-30");
+
+  (container.querySelector("#right-arrow") as HTMLElement).click();
+  expect(onNextHabit).toHaveBeenCalled();
+});

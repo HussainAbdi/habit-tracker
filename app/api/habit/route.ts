@@ -1,7 +1,8 @@
 import { sheetsClient } from "@/lib/sheets";
 import { NextResponse } from "next/server";
 import { HABIT_NAMES, HabitName, emptyHabitDates } from "@/lib/constants";
-import { SheetLayoutError, findColumns } from "@/lib/habitColumns";
+import { SheetLayoutError, describeHidden, findColumns } from "@/lib/habitColumns";
+import type { HabitsResponse } from "@/lib/types";
 
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID!;
 const SHEET_NAME = process.env.GOOGLE_SHEETS_SHEET_NAME!;
@@ -11,7 +12,9 @@ const readSheet = async () => {
   const sheets = await sheetsClient;
   const res = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: `${SHEET_NAME}!A1:ZZ` });
   const [headerRow = [], ...rows] = (res.data.values ?? []) as string[][];
-  return { sheets, columns: findColumns(headerRow), rows };
+  const columns = findColumns(headerRow);
+  describeHidden(columns.hidden).forEach(message => console.warn(message));
+  return { sheets, columns, rows };
 };
 
 const errorResponse = (err: unknown, fallback: string) => {
@@ -21,7 +24,8 @@ const errorResponse = (err: unknown, fallback: string) => {
 
 /**
  * GET /api/habit
- * Returns { allHabitCompletedDates: { [habitName]: { date, value, notes }[] } } for days marked done.
+ * Returns { allHabitCompletedDates: { [habitName]: { date, value, notes }[] }, hiddenHabits }.
+ * Habits whose columns are missing from the sheet come back empty and listed in hiddenHabits.
  */
 export async function GET() {
   try {
@@ -32,14 +36,17 @@ export async function GET() {
       const date = row[columns.date.index];
       if (!date) continue;
       for (const habit of HABIT_NAMES) {
-        const { value, done, notes } = columns.habits[habit];
+        const habitColumns = columns.habits[habit];
+        if (!habitColumns) continue;
+        const { value, done, notes } = habitColumns;
         if (row[done.index] === "1") {
           allHabitCompletedDates[habit].push({ date, value: row[value.index] ?? "", notes: row[notes.index] ?? "" });
         }
       }
     }
 
-    return NextResponse.json({ allHabitCompletedDates });
+    const body: HabitsResponse = { allHabitCompletedDates, hiddenHabits: columns.hidden };
+    return NextResponse.json(body);
   } catch (err) {
     console.error("GET /api/habit error", err);
     return errorResponse(err, "Failed to load habit data");
@@ -64,6 +71,14 @@ export async function POST(request: Request) {
 
     const { sheets, columns, rows } = await readSheet();
 
+    const habitColumns = columns.habits[habitName];
+    if (!habitColumns) {
+      const error = HABIT_NAMES.includes(habitName)
+        ? describeHidden({ [habitName]: columns.hidden[habitName] })[0]
+        : `Unknown habit "${habitName}". Reload the app to get the current habit list.`;
+      return NextResponse.json({ error }, { status: 400 });
+    }
+
     const rowIndex = rows.findIndex(row => row[columns.date.index] === date);
     if (rowIndex === -1) {
       const error = `No row for ${date} in '${SHEET_NAME}'. Add more date rows to the sheet.`;
@@ -74,7 +89,7 @@ export async function POST(request: Request) {
 
     const valueToWrite = completed ? (value ?? "y") : "";
     const notesToWrite = completed ? (notes ?? "") : "";
-    const { value: valueCol, notes: notesCol } = columns.habits[habitName];
+    const { value: valueCol, notes: notesCol } = habitColumns;
 
     await Promise.all([
       sheets.spreadsheets.values.update({
