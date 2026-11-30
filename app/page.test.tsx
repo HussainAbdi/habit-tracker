@@ -3,7 +3,7 @@ import Home from "./page";
 import { fetchHabits, syncHabit } from "@/lib/api";
 
 jest.mock("@/lib/api", () => ({ fetchHabits: jest.fn(), syncHabit: jest.fn() }));
-jest.mock("@/lib/utils", () => ({ triggerHaptic: jest.fn() }));
+jest.mock("@/lib/utils", () => ({ triggerHaptic: jest.fn(), getTodayString: () => "2028-07-10" }));
 jest.mock("./components", () => ({
   HapticTrigger: () => null,
   EditHabitSheet: ({ isOpen, initialNotes, onSave, onRemove }: {
@@ -15,10 +15,15 @@ jest.mock("./components", () => ({
       <button onClick={onRemove}>remove</button>
     </div>
   ) : null,
-  Calendar: ({ completedDates, onDateClick }: { completedDates: Set<string>; onDateClick: (d: string) => void }) => (
-    <button data-testid="day" onClick={() => onDateClick("2028-07-09")}>
-      {completedDates.has("2028-07-09") ? "done" : "not done"}
-    </button>
+  Calendar: ({ completedDates, onDateClick, onNextHabit }: {
+    completedDates: Set<string>; onDateClick: (d: string) => void; onNextHabit: () => void;
+  }) => (
+    <>
+      <button data-testid="day" onClick={() => onDateClick("2028-07-09")}>
+        {completedDates.has("2028-07-09") ? "done" : "not done"}
+      </button>
+      <button onClick={onNextHabit}>next habit</button>
+    </>
   ),
 }));
 
@@ -90,4 +95,19 @@ it("restores the checkmark and alerts when removing fails", async () => {
   await waitFor(() => expect(window.alert).toHaveBeenCalledWith(ERROR));
   expect(mockSyncHabit).toHaveBeenCalledWith("Software", "2028-07-09", false);
   expect(day()).toHaveTextContent(/^done$/);
+});
+
+it("shows the 2-day warning banner for a nudge habit but not for Software", async () => {
+  mockFetchHabits.mockResolvedValue({
+    Software: [], Music: [{ date: "2028-07-08", value: "y", notes: "" }], Gym: [],
+  });
+  render(<Home />);
+  await waitFor(() => expect(mockFetchHabits).toHaveBeenCalled());
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  fireEvent.click(screen.getByText("next habit"));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "⚠️ Music 2-day warning — get back on track: Open Ableton"
+  );
 });

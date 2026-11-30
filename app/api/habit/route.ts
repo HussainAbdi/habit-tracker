@@ -1,85 +1,19 @@
 import { sheetsClient } from "@/lib/sheets";
-import { NextResponse } from "next/server";
-import { HABIT_NAMES, HabitName } from "@/lib/constants";
+import { after, NextResponse } from "next/server";
+import { HABIT_NAMES } from "@/lib/constants";
+import { DATE_COL_INDEX, HABIT_CONFIG, parseCompletedDates, readSheetRows } from "@/lib/habitSheet";
+import { syncNudgeEvent } from "@/lib/nudgeSync";
 
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID!;
 const SHEET_NAME = process.env.GOOGLE_SHEETS_SHEET_NAME!;
 
-// Sheet Columns:
-// A: Date, B: Day, C: Software Min, D: Music Min, E: Gym Min,
-// F: Software Done, G: Music Done, H: Gym Done, ... O: Notes
-const DATE_COL_INDEX = 0;
-const HABIT_CONFIG = {
-  Software: {
-    valueCol: { index: 2, letter: "C" },
-    doneCol: { index: 5, letter: "F" },
-    notesCol: { index: 14, letter: "O" },
-  },
-  Music: {
-    valueCol: { index: 3, letter: "D" },
-    doneCol: { index: 6, letter: "G" },
-    notesCol: { index: 15, letter: "P" },
-  },
-  Gym: {
-    valueCol: { index: 4, letter: "E" },
-    doneCol: { index: 7, letter: "H" },
-    notesCol: { index: 16, letter: "Q" },
-  },
-}
-
-
 /**
  * GET /api/habit
- * Hashmap of habit names to completed dates
- * Returns { allHabitCompletedDates: { [habitName: string]: {date: string, value: string, notes: string}[] } }
- * Example: {
- *   "Software": ["2025-11-25", "2025-11-26", ...],
- *   "Music": ["2025-11-25", "2025-11-26", ...],
- *   "Gym": ["2025-11-25", "2025-11-26", ...]
- * }
+ * Returns { allHabitCompletedDates: { [habitName]: { date, value, notes }[] } }
  */
 export async function GET() {
   try {
-    const sheets = await sheetsClient;
-    
-    const range = `${SHEET_NAME}!A2:T`;
-    const res = await sheets.spreadsheets.values.get({
-      spreadsheetId: SHEET_ID,
-      range
-    })
-    
-    const rows = res.data.values ?? [];
-    const initial: { [habitName: string]: { date: string; value: string; notes: string }[] } = {
-      Software: [],
-      Music: [],
-      Gym: [],
-    };
-    const allHabitCompletedDates = rows
-      .filter((row: string[]) => row[DATE_COL_INDEX])
-      .filter(
-        (row: string[]) => {
-          return HABIT_NAMES.some((habitName) => row[HABIT_CONFIG[habitName].doneCol.index] === "1");
-        }
-      )
-      .reduce(
-        (acc: typeof initial, row: string[]) => {
-          HABIT_NAMES.forEach((habitName) => {
-            const doneCol = HABIT_CONFIG[habitName].doneCol.index;
-            const valueCol = HABIT_CONFIG[habitName].valueCol.index;
-            const notesCol = HABIT_CONFIG[habitName].notesCol.index;
-            if (row[doneCol] === "1") {
-              acc[habitName].push({
-                date: row[DATE_COL_INDEX] ?? "",
-                value: row[valueCol] ?? "",
-                notes: row[notesCol] ?? "",
-              });
-            }
-          });
-          return acc;
-        },
-        { Software: [], Music: [], Gym: [] }
-      );
-
+    const allHabitCompletedDates = parseCompletedDates(await readSheetRows());
     return NextResponse.json({ allHabitCompletedDates });
   } catch (err) {
     console.error("GET /api/habit error", err);
@@ -110,16 +44,8 @@ export async function POST(request: Request) {
       notes?: string;
     };
 
-    const sheets = await sheetsClient;
-
-    // Get row index
-    const range = `${SHEET_NAME}!A2:T`;
-    const resGet = await sheets.spreadsheets.values.get({
-      spreadsheetId: SHEET_ID,
-      range
-    })
-    const rows = resGet.data.values ?? [];
-    // Use that to make range or cell number for Software Min ${SHEET_NAME}!C${rowNumber}
+    const sheets = sheetsClient;
+    const rows = await readSheetRows();
     const rowIndex = rows.findIndex(row => row[DATE_COL_INDEX] === date);
     if (rowIndex === -1){
       const error = `No row for ${date} in '${SHEET_NAME}'. Add more date rows to the sheet.`;
@@ -158,7 +84,10 @@ export async function POST(request: Request) {
       })
     ]);
 
-    return NextResponse.json ({ ok: true })
+    // Runs after the response is sent; a calendar failure must never fail the save.
+    after(() => syncNudgeEvent().catch(err => console.error("Nudge calendar sync failed", err)));
+
+    return NextResponse.json({ ok: true })
   } catch (err) {
     console.error("POST /api/habit error", err);
     return NextResponse.json(

@@ -3,6 +3,14 @@
  */
 const mockGet = jest.fn();
 const mockUpdate = jest.fn();
+const mockSyncNudgeEvent = jest.fn();
+const afterCallbacks: (() => unknown)[] = [];
+
+jest.mock("next/server", () => ({
+  ...jest.requireActual("next/server"),
+  after: (fn: () => unknown) => afterCallbacks.push(fn),
+}));
+jest.mock("@/lib/nudgeSync", () => ({ syncNudgeEvent: () => mockSyncNudgeEvent() }));
 
 jest.mock("@/lib/sheets", () => ({
   sheetsClient: {
@@ -33,6 +41,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGet.mockResolvedValue({ data: { values: [["2028-07-08", "Sat", "y", "", "", "1", "0", "0"]] } });
   mockUpdate.mockResolvedValue({});
+  mockSyncNudgeEvent.mockResolvedValue({ status: "updated" });
+  afterCallbacks.length = 0;
 });
 
 describe("POST /api/habit for a date with no sheet row", () => {
@@ -72,5 +82,47 @@ describe("read range has no row cap", () => {
 
     expect(res.status).toBe(200);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!E1102" }));
+  });
+});
+
+describe("GET /api/habit", () => {
+  it("returns completed dates per habit from the Done columns", async () => {
+    mockGet.mockResolvedValue({ data: { values: [
+      ["2028-07-07", "Fri", "y", "", "y", "1", "0", "1", "", "", "", "", "", "", "sw note", "", "gym note"],
+      ["2028-07-08", "Sat", "", "", "", "0", "0", "0"],
+      [],
+    ] } });
+
+    expect(await (await GET()).json()).toEqual({ allHabitCompletedDates: {
+      Software: [{ date: "2028-07-07", value: "y", notes: "sw note" }],
+      Music: [],
+      Gym: [{ date: "2028-07-07", value: "y", notes: "gym note" }],
+    } });
+  });
+});
+
+describe("calendar nudge sync after a save", () => {
+  it("is scheduled after a successful save", async () => {
+    const res = await post({ habitName: "Gym", date: "2028-07-08", completed: true, value: "y" });
+    expect(res.status).toBe(200);
+    expect(afterCallbacks).toHaveLength(1);
+
+    await afterCallbacks[0]();
+    expect(mockSyncNudgeEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not scheduled when the save fails", async () => {
+    await post({ habitName: "Gym", date: "2028-07-09", completed: true });
+    expect(afterCallbacks).toHaveLength(0);
+  });
+
+  it("swallows calendar errors so they never affect the save", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockSyncNudgeEvent.mockRejectedValue(new Error("Calendar API disabled"));
+
+    const res = await post({ habitName: "Gym", date: "2028-07-08", completed: true });
+    expect(res.status).toBe(200);
+    await expect(afterCallbacks[0]()).resolves.toBeUndefined();
+    expect(console.error).toHaveBeenCalledWith("Nudge calendar sync failed", expect.any(Error));
   });
 });
