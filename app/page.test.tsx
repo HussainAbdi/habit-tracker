@@ -15,10 +15,15 @@ jest.mock("./components", () => ({
       <button onClick={onRemove}>remove</button>
     </div>
   ) : null,
-  Calendar: ({ completedDates, onDateClick }: { completedDates: Set<string>; onDateClick: (d: string) => void }) => (
-    <button data-testid="day" onClick={() => onDateClick("2028-07-09")}>
-      {completedDates.has("2028-07-09") ? "done" : "not done"}
-    </button>
+  Calendar: ({ completedDates, onDateClick, onNextHabit }: {
+    completedDates: Set<string>; onDateClick: (d: string) => void; onNextHabit: () => void;
+  }) => (
+    <>
+      <button data-testid="day" onClick={() => onDateClick("2028-07-09")}>
+        {completedDates.has("2028-07-09") ? "done" : "not done"}
+      </button>
+      <button data-testid="next-habit" onClick={onNextHabit} />
+    </>
   ),
 }));
 
@@ -27,7 +32,7 @@ const day = () => screen.getByTestId("day");
 
 const renderWithCompletedEntry = async () => {
   mockFetchHabits.mockResolvedValue({
-    Software: [{ date: "2028-07-09", value: "y", notes: "old note" }], Music: [], Gym: [],
+    Sleep: [{ date: "2028-07-09", value: "y", notes: "old note" }], Music: [], Gym: [], Software: [],
   });
   render(<Home />);
   await waitFor(() => expect(day()).toHaveTextContent(/^done$/));
@@ -38,7 +43,7 @@ const mockSyncHabit = syncHabit as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockFetchHabits.mockResolvedValue({ Software: [], Music: [], Gym: [] });
+  mockFetchHabits.mockResolvedValue({ Sleep: [], Music: [], Gym: [], Software: [] });
   window.alert = jest.fn();
 });
 
@@ -62,7 +67,7 @@ it("keeps the checkmark and stays quiet when the save succeeds", async () => {
 
   fireEvent.click(day());
 
-  await waitFor(() => expect(mockSyncHabit).toHaveBeenCalledWith("Software", "2028-07-09", true, "y"));
+  await waitFor(() => expect(mockSyncHabit).toHaveBeenCalledWith("Sleep", "2028-07-09", true, "y"));
   expect(day()).toHaveTextContent(/^done$/);
   expect(window.alert).not.toHaveBeenCalled();
 });
@@ -75,7 +80,7 @@ it("reverts an edited note and alerts when saving the edit fails", async () => {
   fireEvent.click(screen.getByText("save"));
 
   await waitFor(() => expect(window.alert).toHaveBeenCalledWith(ERROR));
-  expect(mockSyncHabit).toHaveBeenCalledWith("Software", "2028-07-09", true, "y", "new note");
+  expect(mockSyncHabit).toHaveBeenCalledWith("Sleep", "2028-07-09", true, "y", "new note");
   fireEvent.click(day());
   expect(screen.getByTestId("sheet-notes")).toHaveTextContent(/^old note$/);
 });
@@ -88,6 +93,19 @@ it("restores the checkmark and alerts when removing fails", async () => {
   fireEvent.click(screen.getByText("remove"));
 
   await waitFor(() => expect(window.alert).toHaveBeenCalledWith(ERROR));
-  expect(mockSyncHabit).toHaveBeenCalledWith("Software", "2028-07-09", false);
+  expect(mockSyncHabit).toHaveBeenCalledWith("Sleep", "2028-07-09", false);
   expect(day()).toHaveTextContent(/^done$/);
+});
+
+it("opens on Sleep and cycles Sleep → Music → Gym → Software", async () => {
+  render(<Home />);
+  await waitFor(() => expect(mockFetchHabits).toHaveBeenCalled());
+
+  expect(screen.getByRole("banner")).toHaveTextContent("Sleep Habit");
+  const seen: (string | undefined)[] = [];
+  for (let i = 0; i < 4; i++) {
+    fireEvent.click(screen.getByTestId("next-habit"));
+    seen.push(screen.getByRole("banner").textContent?.trim());
+  }
+  expect(seen).toEqual(["Music Habit", "Gym Habit", "Software Habit", "Sleep Habit"]);
 });
