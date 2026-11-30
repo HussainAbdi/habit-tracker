@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo, useCallback } from "react";
 import { Calendar, EditHabitSheet, HapticTrigger } from "./components";
 import { fetchHabits, syncHabit } from "@/lib/api";
 import { triggerHaptic } from "@/lib/utils";
-import { DATES_STORAGE_KEY, HABIT_NAMES, HabitName } from "@/lib/constants";
+import { DATES_STORAGE_KEY, HABIT_NAMES, HabitName, emptyHabitDates } from "@/lib/constants";
 import type { AllHabitCompletedDates } from "@/lib/types";
 
 // =============================================================================
@@ -16,11 +16,7 @@ export default function Home() {
   // State
   // ---------------------------------------------------------------------------
   const [selectedHabit, setSelectedHabit] = useState<HabitName>(HABIT_NAMES[0]);
-  const [allHabitCompletedDates, setAllHabitCompletedDates] = useState<AllHabitCompletedDates>({
-    Software: [],
-    Music: [],
-    Gym: []
-  });
+  const [allHabitCompletedDates, setAllHabitCompletedDates] = useState<AllHabitCompletedDates>(emptyHabitDates);
   const [editSheet, setEditSheet] = useState({
     isOpen: false,
     date: "",

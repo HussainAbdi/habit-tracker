@@ -2,9 +2,14 @@
 // Application Constants
 // =============================================================================
 
+import type { AllHabitCompletedDates } from "./types";
+
 // Habit Names
-export const HABIT_NAMES = ["Software", "Music", "Gym"] as const;
+export const HABIT_NAMES = ["Software", "Music", "Gym", "Sleep"] as const;
 export type HabitName = (typeof HABIT_NAMES)[number];
+
+export const emptyHabitDates = (): AllHabitCompletedDates =>
+  Object.fromEntries(HABIT_NAMES.map(habit => [habit, []])) as unknown as AllHabitCompletedDates;
 
 // Date & Calendar
 export const MONTH_NAMES = [

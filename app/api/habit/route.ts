@@ -1,15 +1,18 @@
 import { sheetsClient } from "@/lib/sheets";
 import { NextResponse } from "next/server";
-import { HABIT_NAMES, HabitName } from "@/lib/constants";
+import { HABIT_NAMES, HabitName, emptyHabitDates } from "@/lib/constants";
+import type { AllHabitCompletedDates } from "@/lib/types";
 
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID!;
 const SHEET_NAME = process.env.GOOGLE_SHEETS_SHEET_NAME!;
 
 // Sheet Columns:
 // A: Date, B: Day, C: Software Min, D: Music Min, E: Gym Min,
-// F: Software Done, G: Music Done, H: Gym Done, ... O: Notes
+// F: Software Done, G: Music Done, H: Gym Done, ... O-Q: Notes
+// R: free-text day notes (not read by the app)
+// S: Sleep, T: Sleep Done, U: Sleep Streak, V: Two-0 Sleep, W: Sleep Notes
 const DATE_COL_INDEX = 0;
-const HABIT_CONFIG = {
+const HABIT_CONFIG: Record<HabitName, Record<"valueCol" | "doneCol" | "notesCol", { index: number; letter: string }>> = {
   Software: {
     valueCol: { index: 2, letter: "C" },
     doneCol: { index: 5, letter: "F" },
@@ -24,6 +27,11 @@ const HABIT_CONFIG = {
     valueCol: { index: 4, letter: "E" },
     doneCol: { index: 7, letter: "H" },
     notesCol: { index: 16, letter: "Q" },
+  },
+  Sleep: {
+    valueCol: { index: 18, letter: "S" },
+    doneCol: { index: 19, letter: "T" },
+    notesCol: { index: 22, letter: "W" },
   },
 }
 
@@ -42,18 +50,13 @@ export async function GET() {
   try {
     const sheets = await sheetsClient;
     
-    const range = `${SHEET_NAME}!A2:T`;
+    const range = `${SHEET_NAME}!A2:W`;
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range
     })
-    
+
     const rows = res.data.values ?? [];
-    const initial: { [habitName: string]: { date: string; value: string; notes: string }[] } = {
-      Software: [],
-      Music: [],
-      Gym: [],
-    };
     const allHabitCompletedDates = rows
       .filter((row: string[]) => row[DATE_COL_INDEX])
       .filter(
@@ -62,7 +65,7 @@ export async function GET() {
         }
       )
       .reduce(
-        (acc: typeof initial, row: string[]) => {
+        (acc: AllHabitCompletedDates, row: string[]) => {
           HABIT_NAMES.forEach((habitName) => {
             const doneCol = HABIT_CONFIG[habitName].doneCol.index;
             const valueCol = HABIT_CONFIG[habitName].valueCol.index;
@@ -77,7 +80,7 @@ export async function GET() {
           });
           return acc;
         },
-        { Software: [], Music: [], Gym: [] }
+        emptyHabitDates()
       );
 
     return NextResponse.json({ allHabitCompletedDates });
@@ -113,7 +116,7 @@ export async function POST(request: Request) {
     const sheets = await sheetsClient;
 
     // Get row index
-    const range = `${SHEET_NAME}!A2:T`;
+    const range = `${SHEET_NAME}!A2:W`;
     const resGet = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range

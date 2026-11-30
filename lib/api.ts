@@ -1,5 +1,5 @@
 import type { AllHabitCompletedDates } from "./types";
-import { HabitName } from "./constants";
+import { HabitName, emptyHabitDates } from "./constants";
 
 // =============================================================================
 // Habit API
@@ -20,7 +20,7 @@ export const fetchHabits = async (): Promise<AllHabitCompletedDates> => {
     return data.allHabitCompletedDates;
   } catch (err) {
     console.error("Failed to fetch habits", err);
-    return { Software: [], Music: [], Gym: [] } as AllHabitCompletedDates;
+    return emptyHabitDates();
   }
 };
 
