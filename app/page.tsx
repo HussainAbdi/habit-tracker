@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { Calendar, EditHabitSheet, HapticTrigger } from "./components";
+import { NudgeBanner } from "./components/NudgeBanner";
 import { fetchHabits, syncHabit } from "@/lib/api";
-import { triggerHaptic } from "@/lib/utils";
+import { getTodayString, triggerHaptic } from "@/lib/utils";
 import { DATES_STORAGE_KEY, HABIT_NAMES, HabitName } from "@/lib/constants";
 import type { AllHabitCompletedDates } from "@/lib/types";
 
@@ -136,6 +137,7 @@ export default function Home() {
       <header className="flex justify-center text-5xl mt-4"> {selectedHabit} Habit</header>
 
       <main className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
+        <NudgeBanner habit={selectedHabit} completedDates={completedDatesSet} today={getTodayString()} />
         <Calendar
           completedDates={completedDatesSet}
           onDateClick={handleDateClick}
