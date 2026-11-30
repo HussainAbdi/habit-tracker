@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getCheckmarkClass, getStreakDays } from "@/lib/streaks";
 import {
   CLICKABLE_START_DATE,
   MONTH_NAMES,
@@ -47,6 +48,7 @@ export function Calendar({ completedDates, onDateClick, onPrevHabit, onNextHabit
   }, []);
 
   const today = getTodayString();
+  const streakDays = useMemo(() => getStreakDays(completedDates), [completedDates]);
 
   const handleLeftArrowClick = () => onPrevHabit?.();
   const handleRightArrowClick = () => onNextHabit?.();
@@ -83,7 +85,7 @@ export function Calendar({ completedDates, onDateClick, onPrevHabit, onNextHabit
                 monthIndex={monthIndex}
                 year={year}
                 today={today}
-                completedDates={completedDates}
+                streakDays={streakDays}
                 onDateClick={onDateClick}
               />
             ))}
@@ -108,7 +110,7 @@ type CalendarMonthProps = {
   monthIndex: number;
   year: number;
   today: string;
-  completedDates: Set<string>;
+  streakDays: Map<string, number>;
   onDateClick: (date: string) => void;
 };
 
@@ -116,7 +118,7 @@ function CalendarMonth({
   monthIndex,
   year,
   today,
-  completedDates,
+  streakDays,
   onDateClick
 }: CalendarMonthProps) {
   const daysInMonth = getDaysInMonth(monthIndex, year);
@@ -136,14 +138,15 @@ function CalendarMonth({
           }
 
           const habitDate = formatDateString(year, monthIndex + 1, day);
-          const isCompleted = completedDates.has(habitDate);
+          const streakDay = streakDays.get(habitDate);
           const isClickable = habitDate >= CLICKABLE_START_DATE && habitDate <= today;
 
           return (
             <CalendarDay
               key={`day-${day}`}
               day={day}
-              isCompleted={isCompleted}
+              date={habitDate}
+              streakDay={streakDay}
               isClickable={isClickable}
               onClick={() => onDateClick(habitDate)}
             />
@@ -160,15 +163,18 @@ function CalendarMonth({
 
 type CalendarDayProps = {
   day: number;
-  isCompleted: boolean;
+  date: string;
+  streakDay: number | undefined;
   isClickable: boolean;
   onClick: () => void;
 };
 
-function CalendarDay({ day, isCompleted, isClickable, onClick }: CalendarDayProps) {
+function CalendarDay({ day, date, streakDay, isClickable, onClick }: CalendarDayProps) {
+  const isCompleted = streakDay !== undefined;
   return (
     <div className="flex justify-center items-center h-14">
       <div
+        data-date={date}
         className={`relative flex justify-center items-center h-10 w-10 rounded-full ${
           isCompleted
             ? "bg-slate-800"
@@ -179,8 +185,11 @@ function CalendarDay({ day, isCompleted, isClickable, onClick }: CalendarDayProp
         onClick={isClickable ? onClick : undefined}
       >
         {isCompleted && (
-          <div className="flex absolute -top-1 -right-1 h-4 w-4 justify-center items-center bg-green-600 rounded-full">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" className="h-3 w-3">
+          <div
+            data-testid="checkmark"
+            className={`flex absolute -top-1 -right-1 h-4 w-4 justify-center items-center rounded-full ${getCheckmarkClass(streakDay)}`}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="h-3 w-3">
               <path d="M4 13l4 4L19 7" />
             </svg>
           </div>
