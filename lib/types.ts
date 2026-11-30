@@ -12,6 +12,14 @@ export type AllHabitCompletedDates = {
   }[];
 };
 
+// Habits whose sheet columns can't be used, mapped to what's wrong (e.g. `can't find header "Gym Notes"`)
+export type InvalidHabits = Partial<Record<HabitName, string[]>>;
+
+export type HabitsResponse = {
+  allHabitCompletedDates: AllHabitCompletedDates;
+  invalidHabits: InvalidHabits;
+};
+
 export type HabitEntry = {
   date: string;
   value: string;

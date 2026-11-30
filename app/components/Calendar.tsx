@@ -21,6 +21,8 @@ type CalendarProps = {
   onDateClick: (date: string) => void;
   onPrevHabit?: () => void;
   onNextHabit?: () => void;
+  // Greys out and locks the date grid; the habit arrows keep working
+  disabled?: boolean;
 };
 
 // Pre-compute months at module level (doesn't change during session)
@@ -35,7 +37,7 @@ const MONTHS = getMonthsToDisplay();
  * - Visual indicator for completed dates
  * - Click handler for toggling/editing dates
  */
-export function Calendar({ completedDates, onDateClick, onPrevHabit, onNextHabit }: CalendarProps) {
+export function Calendar({ completedDates, onDateClick, onPrevHabit, onNextHabit, disabled = false }: CalendarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [hasInitialScroll, setHasInitialScroll] = useState(false);
 
@@ -75,8 +77,10 @@ export function Calendar({ completedDates, onDateClick, onPrevHabit, onNextHabit
           {/* Calendar Grid */}
           <div
             ref={scrollRef}
+            data-testid="calendar-grid"
+            aria-disabled={disabled}
             className={`mt-4 h-100 overflow-y-auto transition-opacity duration-150 ${
-              hasInitialScroll ? "opacity-100" : "opacity-0"
+              !hasInitialScroll ? "opacity-0" : disabled ? "opacity-30 pointer-events-none" : "opacity-100"
             }`}
           >
             {MONTHS.map(({ monthIndex, year }) => (
