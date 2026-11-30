@@ -56,6 +56,17 @@ export default function Home() {
   // Handlers
   // ---------------------------------------------------------------------------
 
+  const syncOrRevert = useCallback(async (
+    previous: AllHabitCompletedDates,
+    ...args: Parameters<typeof syncHabit>
+  ) => {
+    const error = await syncHabit(...args);
+    if (error) {
+      setAllHabitCompletedDates(previous);
+      alert(error);
+    }
+  }, []);
+
   const handleDateClick = useCallback((habitDate: string) => {
     const entry = allHabitCompletedDates[selectedHabit].find(e => e.date === habitDate);
 
@@ -71,9 +82,9 @@ export default function Home() {
       // Not completed - instantly mark as complete
       triggerHaptic();
       setAllHabitCompletedDates(prev => ({ ...prev, [selectedHabit]: [...prev[selectedHabit], { date: habitDate, value: "y", notes: "" }] }));
-      syncHabit(selectedHabit, habitDate, true, "y");
+      syncOrRevert(allHabitCompletedDates, selectedHabit, habitDate, true, "y");
     }
-  }, [allHabitCompletedDates, selectedHabit]);
+  }, [allHabitCompletedDates, selectedHabit, syncOrRevert]);
 
   const handleSave = useCallback((value: string, notes: string) => {
     const { date } = editSheet;
@@ -84,17 +95,17 @@ export default function Home() {
       )})
     );
 
-    syncHabit(selectedHabit, date, true, value, notes);
+    syncOrRevert(allHabitCompletedDates, selectedHabit, date, true, value, notes);
     setEditSheet(prev => ({ ...prev, isOpen: false }));
-  }, [editSheet]);
+  }, [editSheet, allHabitCompletedDates, selectedHabit, syncOrRevert]);
 
   const handleRemove = useCallback(() => {
     const { date } = editSheet;
 
     setAllHabitCompletedDates(prev => ({ ...prev, [selectedHabit]: prev[selectedHabit].filter(entry => entry.date !== date) }));
-    syncHabit(selectedHabit, date, false);
+    syncOrRevert(allHabitCompletedDates, selectedHabit, date, false);
     setEditSheet(prev => ({ ...prev, isOpen: false }));
-  }, [editSheet]);
+  }, [editSheet, allHabitCompletedDates, selectedHabit, syncOrRevert]);
 
   const handleCloseSheet = useCallback(() => {
     setEditSheet(prev => ({ ...prev, isOpen: false }));

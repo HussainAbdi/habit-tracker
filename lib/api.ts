@@ -25,7 +25,7 @@ export const fetchHabits = async (): Promise<AllHabitCompletedDates> => {
 };
 
 /**
- * Sync a habit entry to the server
+ * Sync a habit entry to the server. Returns null on success, or an error message.
  */
 export const syncHabit = async (
   habitName: HabitName,
@@ -33,16 +33,18 @@ export const syncHabit = async (
   completed: boolean,
   value?: string,
   notes?: string
-): Promise<boolean> => {
+): Promise<string | null> => {
   try {
     const res = await fetch(API_BASE, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ habitName, date, completed, value, notes })
     });
-    return res.ok;
+    if (res.ok) return null;
+    const body = await res.json().catch(() => ({})) as { error?: string };
+    return body.error ?? `Save failed (HTTP ${res.status})`;
   } catch (err) {
     console.error("Failed to sync habit", err);
-    return false;
+    return "Save failed: couldn't reach the server";
   }
 };
