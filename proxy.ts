@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 // Routes that don't require authentication
-// /apple-icon has no file extension, and iOS fetches it without the auth cookie
+// /apple-icon has no file extension, so without this it redirects to /login when fetched without the auth cookie
 const publicPaths = ["/login", "/api/auth", "/apple-icon"];
 
 export function proxy(request: NextRequest) {
