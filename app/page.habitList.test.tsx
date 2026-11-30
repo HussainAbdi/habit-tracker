@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 
 it("opens on the first configured habit, cycles the list, and saves to the selected habit", async () => {
-  (fetchHabits as jest.Mock).mockResolvedValue({ allHabitCompletedDates: { Reading: [], Sleep: [], Walk: [] }, hiddenHabits: {} });
+  (fetchHabits as jest.Mock).mockResolvedValue({ allHabitCompletedDates: { Reading: [], Sleep: [], Walk: [] }, invalidHabits: {} });
   render(<Home />);
   await waitFor(() => expect(fetchHabits).toHaveBeenCalled());
 
@@ -45,13 +45,13 @@ it("opens on the first configured habit, cycles the list, and saves to the selec
 it("keeps a habit with missing columns in the cycle, with a warning", async () => {
   (fetchHabits as jest.Mock).mockResolvedValue({
     allHabitCompletedDates: { Reading: [], Sleep: [], Walk: [] },
-    hiddenHabits: { Sleep: ["Sleep Notes"] },
+    invalidHabits: { Sleep: ["can't find header \"Sleep Notes\""] },
   });
   render(<Home />);
   await waitFor(() => expect(fetchHabits).toHaveBeenCalled());
 
   expect(next()).toBe("Sleep Habit");
-  expect(screen.getByRole("alert")).toHaveTextContent('Sleep has no data source: the sheet is missing "Sleep Notes". Add this header to row 1 of the sheet to connect it.');
+  expect(screen.getByRole("alert")).toHaveTextContent('Sleep has an invalid data source: can\'t find header "Sleep Notes". Fix row 1 of the sheet to connect it.');
   expect(next()).toBe("Walk Habit");
   expect(screen.queryByRole("alert")).toBeNull();
 });

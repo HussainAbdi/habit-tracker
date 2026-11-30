@@ -27,8 +27,8 @@ Google Sheet ←→ Sheets API ←→ Next.js API Routes ←→ React Frontend
 ### Loading Habits
 The frontend calls `GET /api/habit` on mount, which:
 - Authenticates with Google via a service account
-- Reads the sheet and returns completed dates for all habits (Software, Music, Gym)
-- Groups entries by habit using a config-driven column mapping
+- Reads the sheet and returns completed dates for every habit in `HABIT_NAMES`
+- Finds each habit's columns by their header names in row 1, so columns can be moved or added freely
 
 ### Marking a Habit Complete
 Tapping an uncompleted date:
@@ -45,7 +45,13 @@ Tapping a completed date opens a draggable bottom sheet where you can:
 The bottom sheet uses velocity-based gesture detection for natural swipe-to-dismiss.
 
 ### Multi-Habit Support
-Habits are driven by a single `HABIT_CONFIG` object that maps each habit to its sheet columns. Switching between habits is done via arrow navigation, and adding a new habit requires only a config change.
+Habits are driven by the `HABIT_NAMES` list in `lib/constants.ts`: its order is the arrow order, and the first habit is the default page. Each habit reads three columns found by header name: `<Habit> Min`, `<Habit> Done` (a formula returning 1 when done) and `<Habit> Notes`.
+
+**Adding a habit:** add its name to `HABIT_NAMES` and add those three columns (plus any streak/warning/Config/Dashboard formulas you want in the sheet). Either step can go first: until both exist, the habit shows greyed out with an "invalid data source" warning naming what's missing, and the other habits keep working.
+
+**Removing a habit:** take it out of `HABIT_NAMES`. Its columns stay in the sheet and are ignored.
+
+Each header must appear exactly once in row 1, which is warning-protected in the sheet. A duplicated or renamed habit header marks that habit invalid; a missing or duplicated `Date` header stops the app with an error.
 
 ### Security
 - PIN-based authentication with rate limiting and secure HTTP-only cookies

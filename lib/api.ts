@@ -19,11 +19,11 @@ export const fetchHabits = async (): Promise<HabitsResponse> => {
     const data = await res.json() as HabitsResponse;
     return {
       allHabitCompletedDates: { ...emptyHabitDates(), ...data.allHabitCompletedDates },
-      hiddenHabits: data.hiddenHabits ?? {},
+      invalidHabits: data.invalidHabits ?? {},
     };
   } catch (err) {
     console.error("Failed to fetch habits", err);
-    return { allHabitCompletedDates: emptyHabitDates(), hiddenHabits: {} };
+    return { allHabitCompletedDates: emptyHabitDates(), invalidHabits: {} };
   }
 };
 

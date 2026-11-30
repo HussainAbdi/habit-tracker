@@ -1,4 +1,5 @@
 import { HABIT_NAMES, HabitName } from "./constants";
+import type { InvalidHabits } from "./types";
 
 export class SheetLayoutError extends Error {}
 
@@ -7,8 +8,7 @@ type HabitColumns = { value: Column; done: Column; notes: Column };
 export type SheetColumns = {
   date: Column;
   habits: Partial<Record<HabitName, HabitColumns>>;
-  // Habits whose columns aren't all in the sheet, with the headers that are missing
-  hidden: Partial<Record<HabitName, string[]>>;
+  invalid: InvalidHabits;
 };
 
 // Columns are found by header so they can be moved or added in the sheet without breaking the app.
@@ -26,29 +26,37 @@ export const columnLetter = (index: number): string => {
   return letter;
 };
 
+// Shared by the server log, the save error and the in-app warning so the wording matches everywhere
+export const invalidSourceMessage = (habit: string, problems: string[]) =>
+  `${habit} has an invalid data source: ${problems.join("; ")}`;
+
 export const findColumns = (headerRow: string[]): SheetColumns => {
-  const headers = headerRow.map(h => (h ?? "").trim());
-  const find = (name: string): Column | undefined => {
-    const index = headers.indexOf(name);
-    return index === -1 ? undefined : { index, letter: columnLetter(index) };
+  const positions = new Map<string, number[]>();
+  headerRow.forEach((h, i) => {
+    const name = (h ?? "").trim();
+    positions.set(name, [...(positions.get(name) ?? []), i]);
+  });
+
+  // A header must appear exactly once; otherwise we'd be guessing which column holds the data
+  const lookup = (name: string): { column?: Column; problem?: string } => {
+    const found = positions.get(name) ?? [];
+    if (found.length === 0) return { problem: `can't find header "${name}"` };
+    if (found.length > 1) return { problem: `header "${name}" is in more than one column (${found.map(columnLetter).join(", ")})` };
+    return { column: { index: found[0], letter: columnLetter(found[0]) } };
   };
 
-  const date = find("Date");
-  if (!date) throw new SheetLayoutError('Sheet is missing column header: "Date"');
+  const date = lookup("Date");
+  if (!date.column) throw new SheetLayoutError(`Sheet has an invalid layout: ${date.problem}`);
 
-  const columns: SheetColumns = { date, habits: {}, hidden: {} };
+  const columns: SheetColumns = { date: date.column, habits: {}, invalid: {} };
   for (const habit of HABIT_NAMES) {
     const names = habitHeaders(habit);
-    const value = find(names.value), done = find(names.done), notes = find(names.notes);
-    if (value && done && notes) {
-      columns.habits[habit] = { value, done, notes };
+    const value = lookup(names.value), done = lookup(names.done), notes = lookup(names.notes);
+    if (value.column && done.column && notes.column) {
+      columns.habits[habit] = { value: value.column, done: done.column, notes: notes.column };
     } else {
-      columns.hidden[habit] = Object.values(names).filter(name => !find(name));
+      columns.invalid[habit] = [value, done, notes].flatMap(r => (r.problem ? [r.problem] : []));
     }
   }
   return columns;
 };
-
-export const describeHidden = (hidden: SheetColumns["hidden"]) =>
-  Object.entries(hidden).map(([habit, missing]) =>
-    `${habit} has no data source: sheet is missing column header(s) ${missing!.map(m => `"${m}"`).join(", ")}`);

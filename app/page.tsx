@@ -5,7 +5,8 @@ import { Calendar, EditHabitSheet, HapticTrigger } from "./components";
 import { fetchHabits, syncHabit } from "@/lib/api";
 import { triggerHaptic } from "@/lib/utils";
 import { DATES_STORAGE_KEY, HABIT_NAMES, HabitName, emptyHabitDates } from "@/lib/constants";
-import type { AllHabitCompletedDates, HiddenHabits } from "@/lib/types";
+import type { AllHabitCompletedDates, InvalidHabits } from "@/lib/types";
+import { invalidSourceMessage } from "@/lib/habitColumns";
 
 // =============================================================================
 // Main Page Component
@@ -17,7 +18,7 @@ export default function Home() {
   // ---------------------------------------------------------------------------
   const [selectedHabit, setSelectedHabit] = useState<HabitName>(HABIT_NAMES[0]);
   const [allHabitCompletedDates, setAllHabitCompletedDates] = useState<AllHabitCompletedDates>(emptyHabitDates);
-  const [hiddenHabits, setHiddenHabits] = useState<HiddenHabits>({});
+  const [invalidHabits, setInvalidHabits] = useState<InvalidHabits>({});
   const [editSheet, setEditSheet] = useState({
     isOpen: false,
     date: "",
@@ -25,9 +26,9 @@ export default function Home() {
     notes: ""
   });
 
-  // A habit whose sheet columns are missing stays in the arrow cycle but is greyed out with a warning
-  const missingHeaders = hiddenHabits[selectedHabit];
-  const activeHabit: HabitName | undefined = missingHeaders ? undefined : selectedHabit;
+  // A habit whose sheet columns can't be used stays in the arrow cycle but is greyed out with a warning
+  const sourceProblems = invalidHabits[selectedHabit];
+  const activeHabit: HabitName | undefined = sourceProblems ? undefined : selectedHabit;
 
   // Memoize completed dates as a Set for O(1) lookup in Calendar
   const completedDatesSet = useMemo(
@@ -41,13 +42,12 @@ export default function Home() {
 
   useEffect(() => {
     const loadHabits = async () => {
-      const { allHabitCompletedDates: habits, hiddenHabits: hidden } = await fetchHabits();
-      Object.entries(hidden).forEach(([habit, missing]) =>
-        console.warn(`${habit} has no data source: sheet is missing column header(s) ${missing!.join(", ")}`));
+      const { allHabitCompletedDates: habits, invalidHabits: invalid } = await fetchHabits();
+      Object.entries(invalid).forEach(([habit, problems]) => console.warn(invalidSourceMessage(habit, problems!)));
       setAllHabitCompletedDates(habits);
-      setHiddenHabits(hidden);
+      setInvalidHabits(invalid);
       // Open on the first habit that works
-      setSelectedHabit(prev => (hidden[prev] ? HABIT_NAMES.find(h => !hidden[h]) ?? prev : prev));
+      setSelectedHabit(prev => (invalid[prev] ? HABIT_NAMES.find(h => !invalid[h]) ?? prev : prev));
     };
 
     loadHabits();
@@ -137,12 +137,12 @@ export default function Home() {
     <div className="min-h-screen bg-slate-950 text-slate-100 overflow-hidden">
       <HapticTrigger />
 
-      <header className={`flex justify-center text-5xl mt-4 ${missingHeaders ? "text-slate-500" : ""}`}>
+      <header className={`flex justify-center text-5xl mt-4 ${sourceProblems ? "text-slate-500" : ""}`}>
         {selectedHabit} Habit
       </header>
-      {missingHeaders && (
+      {sourceProblems && (
         <p role="alert" className="mx-4 sm:mx-auto mt-4 max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-center text-amber-300">
-          ⚠️ {selectedHabit} has no data source: the sheet is missing {missingHeaders.map(h => `"${h}"`).join(", ")}. Add {missingHeaders.length > 1 ? "these headers" : "this header"} to row 1 of the sheet to connect it.
+          ⚠️ {invalidSourceMessage(selectedHabit, sourceProblems)}. Fix row 1 of the sheet to connect it.
         </p>
       )}
 
@@ -152,7 +152,7 @@ export default function Home() {
           onDateClick={handleDateClick}
           onPrevHabit={goToPrevHabit}
           onNextHabit={goToNextHabit}
-          disabled={!!missingHeaders}
+          disabled={!!sourceProblems}
         />
       </main>
 

@@ -106,7 +106,7 @@ describe("columns are found by header", () => {
       ...emptyHabitDates(),
       [habit]: [{ date: "2026-11-28", value: "y - 30 mins", notes: `${habit} note` }],
     });
-    expect(body.hiddenHabits).toEqual({});
+    expect(body.invalidHabits).toEqual({});
   });
 
   it.each(HABIT_NAMES)("POST writes %s to its Min and Notes columns", async (habit) => {
@@ -146,11 +146,11 @@ describe("columns are found by header", () => {
   it("GET returns an empty list for every habit when the sheet has only headers", async () => {
     mockGet.mockResolvedValue(sheet(HEADERS));
     const body = await (await GET()).json();
-    expect(body).toEqual({ allHabitCompletedDates: emptyHabitDates(), hiddenHabits: {} });
+    expect(body).toEqual({ allHabitCompletedDates: emptyHabitDates(), invalidHabits: {} });
   });
 });
 
-describe("habits with missing columns are hidden, not fatal", () => {
+describe("habits with unusable columns are marked invalid, not fatal", () => {
   const withoutFirstDoneAndNotes = HEADERS.filter(h => ![`${FIRST} Done`, `${FIRST} Notes`].includes(h));
 
   beforeEach(() => {
@@ -159,22 +159,22 @@ describe("habits with missing columns are hidden, not fatal", () => {
     ));
   });
 
-  it("GET still returns the other habits and lists the hidden one with its missing headers", async () => {
+  it("GET still returns the other habits and lists the invalid one with what's wrong", async () => {
     const res = await GET();
     const body = await res.json();
 
     expect(res.status).toBe(200);
-    expect(body.hiddenHabits).toEqual({ [FIRST]: [`${FIRST} Done`, `${FIRST} Notes`] });
+    expect(body.invalidHabits).toEqual({ [FIRST]: [`can't find header "${FIRST} Done"`, `can't find header "${FIRST} Notes"`] });
     expect(body.allHabitCompletedDates[FIRST]).toEqual([]);
     expect(body.allHabitCompletedDates[LAST]).toEqual([{ date: "2028-07-08", value: "y", notes: "" }]);
-    expect(console.warn).toHaveBeenCalledWith(`${FIRST} has no data source: sheet is missing column header(s) "${FIRST} Done", "${FIRST} Notes"`);
+    expect(console.warn).toHaveBeenCalledWith(`${FIRST} has an invalid data source: can't find header "${FIRST} Done"; can't find header "${FIRST} Notes"`);
   });
 
-  it("POST for the hidden habit returns 400 naming the missing headers and writes nothing", async () => {
+  it("POST for the invalid habit returns 400 naming the problem and writes nothing", async () => {
     const res = await post({ habitName: FIRST, date: "2028-07-08", completed: true });
 
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: `${FIRST} has no data source: sheet is missing column header(s) "${FIRST} Done", "${FIRST} Notes"` });
+    expect(await res.json()).toEqual({ error: `${FIRST} has an invalid data source: can't find header "${FIRST} Done"; can't find header "${FIRST} Notes"` });
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
@@ -196,6 +196,32 @@ describe("habits with missing columns are hidden, not fatal", () => {
 
     const res = await GET();
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: 'Sheet is missing column header: "Date"' });
+    expect(await res.json()).toEqual({ error: 'Sheet has an invalid layout: can\'t find header "Date"' });
+  });
+
+  it("a habit header used for two columns marks only that habit invalid, naming both columns", async () => {
+    const duplicated = [...HEADERS, `${LAST} Done`];
+    mockGet.mockResolvedValue(sheet(duplicated, rowFor(duplicated, "2028-07-08")));
+
+    const body = await (await GET()).json();
+
+    const columns = [HEADERS.indexOf(`${LAST} Done`), HEADERS.length].map(columnLetter).join(", ");
+    expect(body.invalidHabits).toEqual({ [LAST]: [`header "${LAST} Done" is in more than one column (${columns})`] });
+    expect(Object.keys(body.allHabitCompletedDates)).toEqual([...HABIT_NAMES]);
+  });
+
+  it("a duplicated Date header is fatal", async () => {
+    const twoDates = [...HEADERS, "Date"];
+    mockGet.mockResolvedValue(sheet(twoDates));
+
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/^Sheet has an invalid layout: header "Date" is in more than one column \(A, /);
+  });
+
+  it("headers are matched after trimming spaces", async () => {
+    const padded = HEADERS.map(h => (h === `${FIRST} Notes` ? `  ${h} ` : h));
+    mockGet.mockResolvedValue(sheet(padded, rowFor(padded, "2028-07-08")));
+    expect((await (await GET()).json()).invalidHabits).toEqual({});
   });
 });

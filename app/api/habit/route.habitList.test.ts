@@ -51,7 +51,7 @@ it("GET returns exactly the configured habits and ignores columns for removed on
       Reading: [{ date: "2026-12-02", value: "20 pages", notes: "good book" }],
       Sleep: [{ date: "2026-12-01", value: "y", notes: "" }],
     },
-    hiddenHabits: {},
+    invalidHabits: {},
   });
 });
 
@@ -70,7 +70,7 @@ it("POST rejects a habit that was removed from the list, even though its columns
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 
-it("a habit added in code before its sheet columns exist is hidden, not fatal", async () => {
+it("a habit added in code before its sheet columns exist is marked invalid, not fatal", async () => {
   jest.spyOn(console, "warn").mockImplementation(() => {});
   mockGet.mockResolvedValue({ data: { values: [HEADERS.filter(h => !h.startsWith("Reading"))] } });
 
@@ -78,5 +78,5 @@ it("a habit added in code before its sheet columns exist is hidden, not fatal", 
   const body = await res.json();
 
   expect(res.status).toBe(200);
-  expect(body.hiddenHabits).toEqual({ Reading: ["Reading Min", "Reading Done", "Reading Notes"] });
+  expect(body.invalidHabits).toEqual({ Reading: ['can\'t find header "Reading Min"', 'can\'t find header "Reading Done"', 'can\'t find header "Reading Notes"'] });
 });

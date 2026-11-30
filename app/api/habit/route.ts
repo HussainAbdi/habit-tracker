@@ -1,7 +1,7 @@
 import { sheetsClient } from "@/lib/sheets";
 import { NextResponse } from "next/server";
 import { HABIT_NAMES, HabitName, emptyHabitDates } from "@/lib/constants";
-import { SheetLayoutError, describeHidden, findColumns } from "@/lib/habitColumns";
+import { SheetLayoutError, findColumns, invalidSourceMessage } from "@/lib/habitColumns";
 import type { HabitsResponse } from "@/lib/types";
 
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID!;
@@ -13,7 +13,7 @@ const readSheet = async () => {
   const res = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: `${SHEET_NAME}!A1:ZZ` });
   const [headerRow = [], ...rows] = (res.data.values ?? []) as string[][];
   const columns = findColumns(headerRow);
-  describeHidden(columns.hidden).forEach(message => console.warn(message));
+  Object.entries(columns.invalid).forEach(([habit, problems]) => console.warn(invalidSourceMessage(habit, problems!)));
   return { sheets, columns, rows };
 };
 
@@ -24,8 +24,8 @@ const errorResponse = (err: unknown, fallback: string) => {
 
 /**
  * GET /api/habit
- * Returns { allHabitCompletedDates: { [habitName]: { date, value, notes }[] }, hiddenHabits }.
- * Habits whose columns are missing from the sheet come back empty and listed in hiddenHabits.
+ * Returns { allHabitCompletedDates: { [habitName]: { date, value, notes }[] }, invalidHabits }.
+ * Habits whose columns can't be used come back empty and listed in invalidHabits with what's wrong.
  */
 export async function GET() {
   try {
@@ -45,7 +45,7 @@ export async function GET() {
       }
     }
 
-    const body: HabitsResponse = { allHabitCompletedDates, hiddenHabits: columns.hidden };
+    const body: HabitsResponse = { allHabitCompletedDates, invalidHabits: columns.invalid };
     return NextResponse.json(body);
   } catch (err) {
     console.error("GET /api/habit error", err);
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     const habitColumns = columns.habits[habitName];
     if (!habitColumns) {
       const error = HABIT_NAMES.includes(habitName)
-        ? describeHidden({ [habitName]: columns.hidden[habitName] })[0]
+        ? invalidSourceMessage(habitName, columns.invalid[habitName]!)
         : `Unknown habit "${habitName}". Reload the app to get the current habit list.`;
       return NextResponse.json({ error }, { status: 400 });
     }

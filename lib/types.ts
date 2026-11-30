@@ -12,12 +12,12 @@ export type AllHabitCompletedDates = {
   }[];
 };
 
-// Habits hidden because their sheet columns are missing, mapped to the missing header names
-export type HiddenHabits = Partial<Record<HabitName, string[]>>;
+// Habits whose sheet columns can't be used, mapped to what's wrong (e.g. `can't find header "Gym Notes"`)
+export type InvalidHabits = Partial<Record<HabitName, string[]>>;
 
 export type HabitsResponse = {
   allHabitCompletedDates: AllHabitCompletedDates;
-  hiddenHabits: HiddenHabits;
+  invalidHabits: InvalidHabits;
 };
 
 export type HabitEntry = {

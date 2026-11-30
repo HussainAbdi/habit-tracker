@@ -35,21 +35,21 @@ describe("syncHabit", () => {
 });
 
 describe("fetchHabits", () => {
-  it("fills in empty lists for habits the server didn't return and defaults hiddenHabits", async () => {
+  it("fills in empty lists for habits the server didn't return and defaults invalidHabits", async () => {
     mockFetch.mockResolvedValue({ ok: true, json: async () => ({ allHabitCompletedDates: { Gym: [{ date: "2026-12-01", value: "y", notes: "" }] } }) });
     const { fetchHabits } = await import("./api");
     const { emptyHabitDates } = await import("./constants");
 
     expect(await fetchHabits()).toEqual({
       allHabitCompletedDates: { ...emptyHabitDates(), Gym: [{ date: "2026-12-01", value: "y", notes: "" }] },
-      hiddenHabits: {},
+      invalidHabits: {},
     });
   });
 
-  it("passes hiddenHabits through", async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ allHabitCompletedDates: {}, hiddenHabits: { Gym: ["Gym Done"] } }) });
+  it("passes invalidHabits through", async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ allHabitCompletedDates: {}, invalidHabits: { Gym: ["can't find header \"Gym Done\""] } }) });
     const { fetchHabits } = await import("./api");
-    expect((await fetchHabits()).hiddenHabits).toEqual({ Gym: ["Gym Done"] });
+    expect((await fetchHabits()).invalidHabits).toEqual({ Gym: ["can't find header \"Gym Done\""] });
   });
 
   it("returns empty data when the request fails", async () => {
@@ -57,6 +57,6 @@ describe("fetchHabits", () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
     const { fetchHabits } = await import("./api");
     const { emptyHabitDates } = await import("./constants");
-    expect(await fetchHabits()).toEqual({ allHabitCompletedDates: emptyHabitDates(), hiddenHabits: {} });
+    expect(await fetchHabits()).toEqual({ allHabitCompletedDates: emptyHabitDates(), invalidHabits: {} });
   });
 });

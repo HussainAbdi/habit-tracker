@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import Home from "./page";
 import { fetchHabits, syncHabit } from "@/lib/api";
 import { HABIT_NAMES, emptyHabitDates } from "@/lib/constants";
-import type { HiddenHabits } from "@/lib/types";
+import type { InvalidHabits } from "@/lib/types";
 
 // Written against HABIT_NAMES so adding, removing or reordering habits doesn't require test changes.
 // page.habitList.test.tsx runs the habit-list behaviour against a made-up list too.
@@ -39,8 +39,9 @@ const title = () => screen.getByRole("banner").textContent?.trim();
 const mockFetchHabits = fetchHabits as jest.Mock;
 const mockSyncHabit = syncHabit as jest.Mock;
 
-const respond = (hiddenHabits: HiddenHabits = {}, allHabitCompletedDates = emptyHabitDates()) =>
-  mockFetchHabits.mockResolvedValue({ allHabitCompletedDates, hiddenHabits });
+const respond = (invalidHabits: InvalidHabits = {}, allHabitCompletedDates = emptyHabitDates()) =>
+  mockFetchHabits.mockResolvedValue({ allHabitCompletedDates, invalidHabits });
+const notFound = (header: string) => `can't find header "${header}"`;
 
 const renderLoaded = async () => {
   render(<Home />);
@@ -125,7 +126,7 @@ describe("habit list", () => {
   });
 
   it("opens on the first working habit when the first habit's columns are missing", async () => {
-    respond({ [FIRST]: [`${FIRST} Done`] });
+    respond({ [FIRST]: [notFound(`${FIRST} Done`)] });
     await renderLoaded();
 
     await waitFor(() => expect(title()).toBe(`${HABIT_NAMES[1]} Habit`));
@@ -134,29 +135,29 @@ describe("habit list", () => {
   });
 
   it("keeps a habit with missing columns in the cycle, greyed out with a warning naming the headers", async () => {
-    respond({ [FIRST]: [`${FIRST} Done`, `${FIRST} Notes`] });
+    respond({ [FIRST]: [notFound(`${FIRST} Done`), notFound(`${FIRST} Notes`)] });
     await renderLoaded();
     await waitFor(() => expect(title()).toBe(`${HABIT_NAMES[1]} Habit`));
 
     expect(cycle("prev-habit", 1)).toEqual([`${FIRST} Habit`]);
     expect(screen.getByRole("alert")).toHaveTextContent(
-      `${FIRST} has no data source: the sheet is missing "${FIRST} Done", "${FIRST} Notes". Add these headers to row 1 of the sheet to connect it.`
+      `${FIRST} has an invalid data source: can't find header "${FIRST} Done"; can't find header "${FIRST} Notes". Fix row 1 of the sheet to connect it.`
     );
     expect(day()).toHaveAttribute("data-disabled", "true");
 
     fireEvent.click(day());
     expect(mockSyncHabit).not.toHaveBeenCalled();
-    expect(console.warn).toHaveBeenCalledWith(`${FIRST} has no data source: sheet is missing column header(s) ${FIRST} Done, ${FIRST} Notes`);
+    expect(console.warn).toHaveBeenCalledWith(`${FIRST} has an invalid data source: can't find header "${FIRST} Done"; can't find header "${FIRST} Notes"`);
 
     cycle("next-habit", 1);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("still shows every habit, greyed out, when all of them are missing columns", async () => {
-    respond(Object.fromEntries(HABIT_NAMES.map(h => [h, [`${h} Min`]])));
+    respond(Object.fromEntries(HABIT_NAMES.map(h => [h, [notFound(`${h} Min`)]])));
     await renderLoaded();
 
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(`${FIRST} has no data source`));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(`${FIRST} has an invalid data source`));
     expect(cycle("next-habit", HABIT_NAMES.length)).toEqual([...HABIT_NAMES.slice(1), FIRST].map(h => `${h} Habit`));
     fireEvent.click(day());
     expect(mockSyncHabit).not.toHaveBeenCalled();
