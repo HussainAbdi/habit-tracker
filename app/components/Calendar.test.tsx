@@ -30,3 +30,21 @@ it("greys out and locks the date grid when disabled, but keeps the habit arrows 
   (container.querySelector("#right-arrow") as HTMLElement).click();
   expect(onNextHabit).toHaveBeenCalled();
 });
+
+it("makes each full side column the habit arrow, labelled for screen readers", () => {
+  const onPrevHabit = jest.fn();
+  const onNextHabit = jest.fn();
+  const { getByRole } = render(
+    <Calendar completedDates={new Set()} onDateClick={() => {}} onPrevHabit={onPrevHabit} onNextHabit={onNextHabit} />
+  );
+
+  const prev = getByRole("button", { name: "Previous habit" });
+  const next = getByRole("button", { name: "Next habit" });
+  expect(prev).toHaveClass("w-1/15", "border-r");
+  expect(next).toHaveClass("w-1/15", "border-l");
+
+  prev.click();
+  next.click();
+  expect(onPrevHabit).toHaveBeenCalledTimes(1);
+  expect(onNextHabit).toHaveBeenCalledTimes(1);
+});

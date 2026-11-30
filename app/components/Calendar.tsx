@@ -57,13 +57,17 @@ export function Calendar({ completedDates, onDateClick, onPrevHabit, onNextHabit
 
   return (
       <div className="flex border border-slate-600 rounded-xl mx-auto mt-6 max-w-3xl">
-        <div className="w-1/15 border-r border-slate-600 flex justify-center items-center">
-          <button id="left-arrow" onClick={handleLeftArrowClick} className="text-slate-300 text-2xl hover:text-slate-100 cursor-pointer">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" className="h-10 w-10">
-              <path d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-        </div>
+        {/* The whole side column is the tap target */}
+        <button
+          id="left-arrow"
+          aria-label="Previous habit"
+          onClick={handleLeftArrowClick}
+          className="w-1/15 flex justify-center items-center border-r border-slate-600 cursor-pointer [-webkit-tap-highlight-color:transparent]"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" className="h-10 w-10">
+            <path d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
         <div className="flex flex-col mx-auto flex-grow">
           <h1 className="text-slate-300 mx-auto mt-4">Calendar</h1>
 
@@ -95,13 +99,16 @@ export function Calendar({ completedDates, onDateClick, onPrevHabit, onNextHabit
             ))}
           </div>
         </div>
-        <div className="w-1/15 border-l border-slate-600 flex justify-center items-center">
-          <button id="right-arrow" onClick={handleRightArrowClick} className="text-slate-300 text-2xl hover:text-slate-100 cursor-pointer">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" className="h-10 w-10">
-              <path d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
-        </div>
+        <button
+          id="right-arrow"
+          aria-label="Next habit"
+          onClick={handleRightArrowClick}
+          className="w-1/15 flex justify-center items-center border-l border-slate-600 cursor-pointer [-webkit-tap-highlight-color:transparent]"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" className="h-10 w-10">
+            <path d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
       </div>
   );
 }
