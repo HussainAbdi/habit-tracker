@@ -60,7 +60,7 @@ describe("read range has no row cap", () => {
     ["POST", () => post({ habitName: "Software", date: "2028-07-08", completed: true })],
   ])("%s reads an open-ended range", async (_name, call) => {
     await call();
-    expect(mockGet).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!A2:W" }));
+    expect(mockGet).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!A2:V" }));
   });
 
   it("POST finds a row past row 1000", async () => {
@@ -75,8 +75,15 @@ describe("read range has no row cap", () => {
   });
 });
 
-describe("Sleep habit", () => {
-  // Columns A..W: Sleep value is S (18), Sleep Done is T (19), Sleep Notes is W (22)
+describe("sheet column layout", () => {
+  // Each group has one column per habit: Min C-F, Done G-J, Notes S-V (Streak K-N and Two-0 O-R aren't read)
+  const LAYOUT = [
+    { habit: "Software", value: ["C", 2], done: 6, notes: ["S", 18] },
+    { habit: "Music", value: ["D", 3], done: 7, notes: ["T", 19] },
+    { habit: "Gym", value: ["E", 4], done: 8, notes: ["U", 20] },
+    { habit: "Sleep", value: ["F", 5], done: 9, notes: ["V", 21] },
+  ] as const;
+
   const row = (date: string, cells: Record<number, string>) => {
     const r = Array(23).fill("");
     r[0] = date;
@@ -84,29 +91,30 @@ describe("Sleep habit", () => {
     return r;
   };
 
-  it("GET returns Sleep entries from columns S, T and W", async () => {
+  it.each(LAYOUT)("GET reads $habit from its Min, Done and Notes columns", async ({ habit, value, done, notes }) => {
     mockGet.mockResolvedValue({ data: { values: [
-      row("2026-11-28", { 18: "y", 19: "1", 22: "in bed by 11" }),
-      row("2026-11-29", { 2: "y", 5: "1", 19: "0" }),
+      row("2026-11-28", { [value[1]]: "y - 30 mins", [done]: "1", [notes[1]]: `${habit} note` }),
+      row("2026-11-29", { [value[1]]: "y", [done]: "0" }),
     ] } });
 
     const body = await (await GET()).json();
 
-    expect(body.allHabitCompletedDates.Sleep).toEqual([{ date: "2026-11-28", value: "y", notes: "in bed by 11" }]);
-    expect(body.allHabitCompletedDates.Software).toEqual([{ date: "2026-11-29", value: "y", notes: "" }]);
+    expect(body.allHabitCompletedDates[habit]).toEqual([{ date: "2026-11-28", value: "y - 30 mins", notes: `${habit} note` }]);
+    const others = LAYOUT.filter(l => l.habit !== habit).map(l => body.allHabitCompletedDates[l.habit]);
+    expect(others).toEqual([[], [], []]);
+  });
+
+  it.each(LAYOUT)("POST writes $habit to its Min and Notes columns", async ({ habit, value, notes }) => {
+    const res = await post({ habitName: habit, date: "2028-07-08", completed: true, value: "y", notes: "n" });
+
+    expect(res.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: `Daily Log (current)!${value[0]}2`, requestBody: { values: [["y"]] } }));
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: `Daily Log (current)!${notes[0]}2`, requestBody: { values: [["n"]] } }));
   });
 
   it("GET returns an empty list for every habit when the sheet is empty", async () => {
     mockGet.mockResolvedValue({ data: { values: [] } });
     const body = await (await GET()).json();
     expect(body.allHabitCompletedDates).toEqual({ Software: [], Music: [], Gym: [], Sleep: [] });
-  });
-
-  it("POST writes Sleep to column S and its notes to column W", async () => {
-    const res = await post({ habitName: "Sleep", date: "2028-07-08", completed: true, value: "y", notes: "11pm" });
-
-    expect(res.status).toBe(200);
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!S2", requestBody: { values: [["y"]] } }));
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ range: "Daily Log (current)!W2", requestBody: { values: [["11pm"]] } }));
   });
 });

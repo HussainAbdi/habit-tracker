@@ -6,32 +6,32 @@ import type { AllHabitCompletedDates } from "@/lib/types";
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID!;
 const SHEET_NAME = process.env.GOOGLE_SHEETS_SHEET_NAME!;
 
-// Sheet Columns:
-// A: Date, B: Day, C: Software Min, D: Music Min, E: Gym Min,
-// F: Software Done, G: Music Done, H: Gym Done, ... O-Q: Notes
-// R: free-text day notes (not read by the app)
-// S: Sleep, T: Sleep Done, U: Sleep Streak, V: Two-0 Sleep, W: Sleep Notes
+// Sheet Columns (one column per habit in each group, in HABIT_NAMES order):
+// A: Date, B: Day
+// C-F: Min (Software, Music, Gym, Sleep)
+// G-J: Done, K-N: Streak, O-R: Two-0 warning
+// S-V: Notes, W: free-text day notes (not read by the app)
 const DATE_COL_INDEX = 0;
 const HABIT_CONFIG: Record<HabitName, Record<"valueCol" | "doneCol" | "notesCol", { index: number; letter: string }>> = {
   Software: {
     valueCol: { index: 2, letter: "C" },
-    doneCol: { index: 5, letter: "F" },
-    notesCol: { index: 14, letter: "O" },
+    doneCol: { index: 6, letter: "G" },
+    notesCol: { index: 18, letter: "S" },
   },
   Music: {
     valueCol: { index: 3, letter: "D" },
-    doneCol: { index: 6, letter: "G" },
-    notesCol: { index: 15, letter: "P" },
+    doneCol: { index: 7, letter: "H" },
+    notesCol: { index: 19, letter: "T" },
   },
   Gym: {
     valueCol: { index: 4, letter: "E" },
-    doneCol: { index: 7, letter: "H" },
-    notesCol: { index: 16, letter: "Q" },
+    doneCol: { index: 8, letter: "I" },
+    notesCol: { index: 20, letter: "U" },
   },
   Sleep: {
-    valueCol: { index: 18, letter: "S" },
-    doneCol: { index: 19, letter: "T" },
-    notesCol: { index: 22, letter: "W" },
+    valueCol: { index: 5, letter: "F" },
+    doneCol: { index: 9, letter: "J" },
+    notesCol: { index: 21, letter: "V" },
   },
 }
 
@@ -50,7 +50,7 @@ export async function GET() {
   try {
     const sheets = await sheetsClient;
     
-    const range = `${SHEET_NAME}!A2:W`;
+    const range = `${SHEET_NAME}!A2:V`;
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range
@@ -116,7 +116,7 @@ export async function POST(request: Request) {
     const sheets = await sheetsClient;
 
     // Get row index
-    const range = `${SHEET_NAME}!A2:W`;
+    const range = `${SHEET_NAME}!A2:V`;
     const resGet = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range
