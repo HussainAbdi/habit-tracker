@@ -15,7 +15,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Habit Tracker",
   description: "Daily habit calendar",
-  appleWebApp: { title: "Habits" },
+  appleWebApp: { title: "Habits", capable: true },
+  // Next only emits the unprefixed mobile-web-app-capable; older iOS checks the apple- one
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export default function RootLayout({
