@@ -141,7 +141,7 @@ export default function Home() {
         {selectedHabit} Habit
       </header>
       {missingHeaders && (
-        <p role="alert" className="mx-auto mt-4 max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-center text-amber-300">
+        <p role="alert" className="mx-4 sm:mx-auto mt-4 max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-center text-amber-300">
           ⚠️ {selectedHabit} has no data source: the sheet is missing {missingHeaders.map(h => `"${h}"`).join(", ")}. Add {missingHeaders.length > 1 ? "these headers" : "this header"} to row 1 of the sheet to connect it.
         </p>
       )}
