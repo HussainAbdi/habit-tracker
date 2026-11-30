@@ -5,7 +5,7 @@
 import type { AllHabitCompletedDates } from "./types";
 
 // Habit Names
-export const HABIT_NAMES = ["Software", "Music", "Gym", "Sleep"] as const;
+export const HABIT_NAMES = ["Sleep", "Music", "Gym", "Software"] as const;
 export type HabitName = (typeof HABIT_NAMES)[number];
 
 export const emptyHabitDates = (): AllHabitCompletedDates =>
