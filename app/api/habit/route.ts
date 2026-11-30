@@ -42,7 +42,7 @@ export async function GET() {
   try {
     const sheets = await sheetsClient;
     
-    const range = `${SHEET_NAME}!A2:T1000`;
+    const range = `${SHEET_NAME}!A2:T`;
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
     const sheets = await sheetsClient;
 
     // Get row index
-    const range = `${SHEET_NAME}!A2:T1000`;
+    const range = `${SHEET_NAME}!A2:T`;
     const resGet = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range
@@ -122,9 +122,10 @@ export async function POST(request: Request) {
     // Use that to make range or cell number for Software Min ${SHEET_NAME}!C${rowNumber}
     const rowIndex = rows.findIndex(row => row[DATE_COL_INDEX] === date);
     if (rowIndex === -1){
-      console.error(`No row found for date ${date}`)
+      const error = `No row for ${date} in '${SHEET_NAME}'. Add more date rows to the sheet.`;
+      console.error(error);
       return NextResponse.json(
-        { error: `No row found for date ${date}`},
+        { error },
         { status: 400 }
       )
     }
