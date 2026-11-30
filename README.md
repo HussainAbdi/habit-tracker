@@ -61,3 +61,4 @@ Each header must appear exactly once in row 1, which is warning-protected in the
 - **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS
 - **Backend:** Next.js API Routes, Google Sheets API
 - **Deployment:** Vercel with automatic CI/CD from GitHub
+- **Testing:** Jest + React Testing Library (`npm test`)
